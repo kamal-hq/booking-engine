@@ -1,4 +1,11 @@
-import { LocalBookingClient, type BookingApiClient } from "./localEngine";
+import {
+  LocalBookingClient,
+  readStoredCustomBusinesses,
+  validateConfig,
+  writeStoredCustomBusinesses,
+  type BookingApiClient,
+} from "./localEngine";
+import { computeShortName, PRESETS } from "../data/presets";
 import type { BookingSnapshot, BusinessConfig, Member, PeriodReport } from "../types/booking";
 
 export class HttpBookingClient implements BookingApiClient {
@@ -78,11 +85,20 @@ export class HttpBookingClient implements BookingApiClient {
     });
   }
 
-  saveConfig(config: BusinessConfig): Promise<BookingSnapshot> {
-    return this.request<BookingSnapshot>("/api/v1/config", {
+  async saveConfig(config: BusinessConfig): Promise<BookingSnapshot> {
+    const snap = await this.request<BookingSnapshot>("/api/v1/config", {
       method: "PUT",
       body: JSON.stringify(config),
     });
+    if (config.id.startsWith("biz-")) {
+      const list = readStoredCustomBusinesses();
+      const idx = list.findIndex((b) => b.id === config.id);
+      if (idx >= 0) {
+        list[idx] = { ...config, shortName: computeShortName(config.name) };
+        writeStoredCustomBusinesses(list);
+      }
+    }
+    return snap;
   }
 
   applyPreset(presetId: "studio" | "tutoring"): Promise<BookingSnapshot> {
@@ -97,6 +113,48 @@ export class HttpBookingClient implements BookingApiClient {
       method: "POST",
       body: "{}",
     });
+  }
+
+  listCustomBusinesses(): BusinessConfig[] {
+    return readStoredCustomBusinesses();
+  }
+
+  async createBusiness(config: BusinessConfig, _seedDemo: boolean): Promise<BookingSnapshot> {
+    const normalized: BusinessConfig = {
+      ...config,
+      id: `biz-${Date.now()}`,
+      name: config.name.trim(),
+      shortName: computeShortName(config.name),
+      days: config.days.map((d) => d.trim()).filter(Boolean),
+      slots: config.slots.map((s) => s.trim()).filter(Boolean),
+      offerings: config.offerings.map((o) => ({
+        ...o,
+        code: o.code.trim().toUpperCase(),
+        name: o.name.trim(),
+      })),
+    };
+    validateConfig(normalized);
+    const list = readStoredCustomBusinesses();
+    writeStoredCustomBusinesses([...list, normalized]);
+    return this.saveConfig(normalized);
+  }
+
+  switchCustomBusiness(businessId: string): Promise<BookingSnapshot> {
+    const biz = readStoredCustomBusinesses().find((b) => b.id === businessId);
+    if (!biz) {
+      return Promise.reject(new Error("Saved business not found."));
+    }
+    return this.saveConfig(biz);
+  }
+
+  async deleteCustomBusiness(businessId: string): Promise<BookingSnapshot> {
+    const list = readStoredCustomBusinesses().filter((b) => b.id !== businessId);
+    writeStoredCustomBusinesses(list);
+    const current = await this.getSnapshot();
+    if (current.config.id === businessId || current.config.name === PRESETS.studio.name) {
+      return this.applyPreset("studio");
+    }
+    return current;
   }
 }
 

@@ -14,6 +14,7 @@ import {
   Sparkles,
   Star,
   TicketCheck,
+  Trash2,
   UserPlus,
   X,
 } from "lucide-react";
@@ -1152,13 +1153,21 @@ export function ReportsView({
 
 export function SettingsView({
   config,
+  customBusinesses,
   onSaveConfig,
   onSwitchPreset,
+  onSwitchCustomBusiness,
+  onDeleteCustomBusiness,
+  onOpenCreateBusiness,
   onResetDemo,
 }: {
   config: BusinessConfig;
+  customBusinesses: BusinessConfig[];
   onSaveConfig: (next: BusinessConfig) => Promise<void>;
   onSwitchPreset: (id: "studio" | "tutoring") => Promise<void>;
+  onSwitchCustomBusiness: (id: string) => Promise<void>;
+  onDeleteCustomBusiness: (id: string) => Promise<void>;
+  onOpenCreateBusiness: () => void;
   onResetDemo: () => void;
 }) {
   const [draft, setDraft] = useState<BusinessConfig>(config);
@@ -1172,11 +1181,19 @@ export function SettingsView({
     setError(null);
   }, [config]);
 
+  const markEdited = (patch: Partial<BusinessConfig>) => {
+    setDraft((prev) => ({
+      ...prev,
+      ...patch,
+      id: prev.id.startsWith("biz-") ? prev.id : "custom",
+    }));
+  };
+
   const addDay = () => {
     const val = newDay.trim();
     if (!val) return;
     if (!draft.days.some((d) => d.toLowerCase() === val.toLowerCase())) {
-      setDraft({ ...draft, id: "custom", days: [...draft.days, val] });
+      markEdited({ days: [...draft.days, val] });
     }
     setNewDay("");
   };
@@ -1185,16 +1202,14 @@ export function SettingsView({
     const val = newSlot.trim();
     if (!val) return;
     if (!draft.slots.some((s) => s.toLowerCase() === val.toLowerCase())) {
-      setDraft({ ...draft, id: "custom", slots: [...draft.slots, val] });
+      markEdited({ slots: [...draft.slots, val] });
     }
     setNewSlot("");
   };
 
   const addOffering = () => {
     const idx = draft.offerings.length + 1;
-    setDraft({
-      ...draft,
-      id: "custom",
+    markEdited({
       offerings: [
         ...draft.offerings,
         {
@@ -1209,13 +1224,11 @@ export function SettingsView({
 
   const updateOffering = (index: number, patch: Partial<Offering>) => {
     const next = draft.offerings.map((o, i) => (i === index ? { ...o, ...patch } : o));
-    setDraft({ ...draft, id: "custom", offerings: next });
+    markEdited({ offerings: next });
   };
 
   const removeOffering = (index: number) => {
-    setDraft({
-      ...draft,
-      id: "custom",
+    markEdited({
       offerings: draft.offerings.filter((_, i) => i !== index),
     });
   };
@@ -1240,7 +1253,7 @@ export function SettingsView({
           <span>01</span>
           <div>
             <h2>Choose a starting point</h2>
-            <p>Apply a ready-made preset or reset demo bookings.</p>
+            <p>Apply a ready-made preset, switch to a custom business, or create your own.</p>
           </div>
           <button type="button" className="secondary-button reset-btn" onClick={onResetDemo}>
             <RotateCcw size={14} /> Reset demo data
@@ -1267,6 +1280,63 @@ export function SettingsView({
               {config.id === p.id && <Check size={19} />}
             </button>
           ))}
+
+          {customBusinesses.map((biz) => (
+            <div
+              role="button"
+              tabIndex={0}
+              key={biz.id}
+              className={config.id === biz.id ? "preset-card selected" : "preset-card"}
+              onClick={() => void onSwitchCustomBusiness(biz.id)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  void onSwitchCustomBusiness(biz.id);
+                }
+              }}
+            >
+              <span className="preset-card-icon">{biz.shortName}</span>
+              <div>
+                <h3>
+                  {biz.name} <span className="custom-pill">Custom</span>
+                </h3>
+                <p>
+                  {biz.days.length} days · {biz.slots.length} time slots · {biz.offerings.length} offerings
+                </p>
+                <small>
+                  {biz.currency} currency · {biz.capacity} seats
+                </small>
+              </div>
+              <button
+                type="button"
+                className="preset-delete-btn"
+                title={`Delete ${biz.name}`}
+                aria-label={`Delete ${biz.name}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void onDeleteCustomBusiness(biz.id);
+                }}
+              >
+                <Trash2 size={15} />
+              </button>
+              {config.id === biz.id && <Check size={19} />}
+            </div>
+          ))}
+
+          <button
+            type="button"
+            className="preset-card add-business-card"
+            onClick={onOpenCreateBusiness}
+          >
+            <span className="preset-card-icon">
+              <Plus size={20} />
+            </span>
+            <div>
+              <h3>Add Your Own Business</h3>
+              <p>Set custom business name, days, time slots & offerings</p>
+              <small>Create independent workspace</small>
+            </div>
+          </button>
         </div>
       </section>
 
@@ -1291,14 +1361,14 @@ export function SettingsView({
               <label>Business name</label>
               <input
                 value={draft.name}
-                onChange={(e) => setDraft({ ...draft, id: "custom", name: e.target.value })}
+                onChange={(e) => markEdited({ name: e.target.value })}
               />
             </div>
             <div>
               <label>Currency symbol</label>
               <input
                 value={draft.currency}
-                onChange={(e) => setDraft({ ...draft, id: "custom", currency: e.target.value })}
+                onChange={(e) => markEdited({ currency: e.target.value })}
               />
             </div>
             <div>
@@ -1308,7 +1378,7 @@ export function SettingsView({
                 min={1}
                 value={draft.capacity}
                 onChange={(e) =>
-                  setDraft({ ...draft, id: "custom", capacity: Math.max(1, Number(e.target.value) || 1) })
+                  markEdited({ capacity: Math.max(1, Number(e.target.value) || 1) })
                 }
               />
             </div>
@@ -1319,7 +1389,7 @@ export function SettingsView({
                 min={1}
                 value={draft.totalWeeks}
                 onChange={(e) =>
-                  setDraft({ ...draft, id: "custom", totalWeeks: Math.max(1, Number(e.target.value) || 1) })
+                  markEdited({ totalWeeks: Math.max(1, Number(e.target.value) || 1) })
                 }
               />
             </div>
@@ -1330,7 +1400,7 @@ export function SettingsView({
                 min={1}
                 value={draft.weeksPerPeriod}
                 onChange={(e) =>
-                  setDraft({ ...draft, id: "custom", weeksPerPeriod: Math.max(1, Number(e.target.value) || 1) })
+                  markEdited({ weeksPerPeriod: Math.max(1, Number(e.target.value) || 1) })
                 }
               />
             </div>
@@ -1350,7 +1420,7 @@ export function SettingsView({
                     type="button"
                     className="tag-remove"
                     aria-label={`Remove ${d}`}
-                    onClick={() => setDraft({ ...draft, id: "custom", days: draft.days.filter((x) => x !== d) })}
+                    onClick={() => markEdited({ days: draft.days.filter((x) => x !== d) })}
                   >
                     <X size={12} />
                   </button>
@@ -1385,7 +1455,7 @@ export function SettingsView({
                     type="button"
                     className="tag-remove"
                     aria-label={`Remove ${s}`}
-                    onClick={() => setDraft({ ...draft, id: "custom", slots: draft.slots.filter((x) => x !== s) })}
+                    onClick={() => markEdited({ slots: draft.slots.filter((x) => x !== s) })}
                   >
                     <X size={12} />
                   </button>

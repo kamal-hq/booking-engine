@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
-import { AlertCircle, CalendarDays, Search, Star, TicketCheck, UserPlus, Users, X } from "lucide-react";
-import type { BusinessConfig, Member, Reservation, Session } from "../types/booking";
+import { AlertCircle, Building2, CalendarDays, Plus, Search, Star, TicketCheck, UserPlus, Users, X } from "lucide-react";
+import { validateConfig } from "../api/localEngine";
+import { computeShortName, PALETTE } from "../data/presets";
+import type { BusinessConfig, Member, Offering, Reservation, Session } from "../types/booking";
 
 export function ModalShell({
   title,
@@ -697,6 +699,283 @@ export function CommandSearchModal({
         {matchedSessions.length === 0 && matchedMembers.length === 0 && matchedReservations.length === 0 && (
           <p className="empty-inline">No matching sessions, members, or reservations.</p>
         )}
+      </div>
+    </ModalShell>
+  );
+}
+
+export function CreateBusinessModal({
+  onCreate,
+  onClose,
+}: {
+  onCreate: (config: BusinessConfig, seedDemo: boolean) => Promise<void>;
+  onClose: () => void;
+}) {
+  const [name, setName] = useState("");
+  const [currency, setCurrency] = useState("$");
+  const [capacity, setCapacity] = useState(6);
+  const [totalWeeks, setTotalWeeks] = useState(4);
+  const [weeksPerPeriod, setWeeksPerPeriod] = useState(2);
+  const [days, setDays] = useState<string[]>(["Monday", "Wednesday", "Friday"]);
+  const [slots, setSlots] = useState<string[]>(["09:00", "12:00", "15:00"]);
+  const [newDay, setNewDay] = useState("");
+  const [newSlot, setNewSlot] = useState("");
+  const [offerings, setOfferings] = useState<Offering[]>([
+    { code: "SVC1", name: "Standard Session", price: 45, color: PALETTE[0] },
+    { code: "SVC2", name: "Priority Consultation", price: 75, color: PALETTE[1] },
+  ]);
+  const [seedDemo, setSeedDemo] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const addDay = () => {
+    const v = newDay.trim();
+    if (!v) return;
+    if (!days.some((d) => d.toLowerCase() === v.toLowerCase())) {
+      setDays([...days, v]);
+    }
+    setNewDay("");
+  };
+
+  const addSlot = () => {
+    const v = newSlot.trim();
+    if (!v) return;
+    if (!slots.some((s) => s.toLowerCase() === v.toLowerCase())) {
+      setSlots([...slots, v]);
+    }
+    setNewSlot("");
+  };
+
+  const addOffering = () => {
+    const idx = offerings.length + 1;
+    setOfferings([
+      ...offerings,
+      {
+        code: `SVC${idx}`,
+        name: `Service ${idx}`,
+        price: 35,
+        color: PALETTE[(idx - 1) % PALETTE.length],
+      },
+    ]);
+  };
+
+  const handleSubmit = async () => {
+    setError(null);
+    const draft: BusinessConfig = {
+      id: "custom",
+      name: name.trim(),
+      shortName: computeShortName(name),
+      currency: currency.trim() || "$",
+      capacity: Math.max(1, capacity),
+      totalWeeks: Math.max(1, totalWeeks),
+      weeksPerPeriod: Math.max(1, weeksPerPeriod),
+      days,
+      slots,
+      offerings,
+    };
+    try {
+      validateConfig(draft);
+      setBusy(true);
+      await onCreate(draft, seedDemo);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not create business.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <ModalShell
+      title="Add your own business"
+      subtitle="Configure your business name, schedule structure, and service catalog"
+      close={onClose}
+    >
+      {error && (
+        <div className="inline-error" role="alert">
+          <AlertCircle size={16} />
+          <span>{error}</span>
+        </div>
+      )}
+
+      <div className="form-grid">
+        <div>
+          <label>Business name *</label>
+          <input
+            placeholder="e.g. Apex Dental Clinic"
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value);
+              setError(null);
+            }}
+          />
+        </div>
+        <div>
+          <label>Currency symbol</label>
+          <input value={currency} onChange={(e) => setCurrency(e.target.value)} />
+        </div>
+        <div>
+          <label>Seats per session</label>
+          <input
+            type="number"
+            min={1}
+            value={capacity}
+            onChange={(e) => setCapacity(Math.max(1, Number(e.target.value) || 1))}
+          />
+        </div>
+        <div>
+          <label>Total weeks / Weeks per period</label>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+            <input
+              aria-label="Total weeks"
+              type="number"
+              min={1}
+              value={totalWeeks}
+              onChange={(e) => setTotalWeeks(Math.max(1, Number(e.target.value) || 1))}
+            />
+            <input
+              aria-label="Weeks per period"
+              type="number"
+              min={1}
+              value={weeksPerPeriod}
+              onChange={(e) => setWeeksPerPeriod(Math.max(1, Number(e.target.value) || 1))}
+            />
+          </div>
+        </div>
+      </div>
+
+      <div className="editor-row">
+        <label>Operating days</label>
+        <div className="tag-editor">
+          {days.map((d) => (
+            <span key={d}>
+              {d}{" "}
+              <button
+                type="button"
+                className="tag-remove"
+                aria-label={`Remove ${d}`}
+                onClick={() => setDays(days.filter((x) => x !== d))}
+              >
+                <X size={12} />
+              </button>
+            </span>
+          ))}
+          <div className="inline-tag-add">
+            <input
+              placeholder="Add day..."
+              value={newDay}
+              onChange={(e) => setNewDay(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  addDay();
+                }
+              }}
+            />
+            <button type="button" onClick={addDay}>
+              <Plus size={13} /> Add
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div className="editor-row">
+        <label>Daily time slots</label>
+        <div className="tag-editor">
+          {slots.map((s) => (
+            <span key={s}>
+              {s}{" "}
+              <button
+                type="button"
+                className="tag-remove"
+                aria-label={`Remove ${s}`}
+                onClick={() => setSlots(slots.filter((x) => x !== s))}
+              >
+                <X size={12} />
+              </button>
+            </span>
+          ))}
+          <div className="inline-tag-add">
+            <input
+              placeholder="Add slot..."
+              value={newSlot}
+              onChange={(e) => setNewSlot(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  addSlot();
+                }
+              }}
+            />
+            <button type="button" onClick={addSlot}>
+              <Plus size={13} /> Add
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div style={{ marginTop: 14 }}>
+        <label>Offerings / services</label>
+        <div className="create-biz-offerings">
+          {offerings.map((o, idx) => (
+            <div className="create-biz-offering-row" key={idx}>
+              <i style={{ background: o.color }} />
+              <input
+                aria-label="Code"
+                value={o.code}
+                onChange={(e) =>
+                  setOfferings(offerings.map((item, i) => (i === idx ? { ...item, code: e.target.value.toUpperCase() } : item)))
+                }
+              />
+              <input
+                aria-label="Service name"
+                value={o.name}
+                onChange={(e) =>
+                  setOfferings(offerings.map((item, i) => (i === idx ? { ...item, name: e.target.value } : item)))
+                }
+              />
+              <input
+                aria-label="Price"
+                type="number"
+                min={0}
+                step="0.5"
+                value={o.price}
+                onChange={(e) =>
+                  setOfferings(offerings.map((item, i) => (i === idx ? { ...item, price: Number(e.target.value) } : item)))
+                }
+              />
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => setOfferings(offerings.filter((_, i) => i !== idx))}
+              >
+                <X size={13} />
+              </button>
+            </div>
+          ))}
+          <button type="button" className="add-offering" onClick={addOffering}>
+            <Plus size={15} /> Add another service
+          </button>
+        </div>
+      </div>
+
+      <label className="checkbox-row">
+        <input type="checkbox" checked={seedDemo} onChange={(e) => setSeedDemo(e.target.checked)} />
+        <span>Seed starter demo members & bookings (leave unchecked to start fresh)</span>
+      </label>
+
+      <div className="modal-actions">
+        <button type="button" className="secondary-button" onClick={onClose}>
+          Cancel
+        </button>
+        <button
+          type="button"
+          className="primary-button wide"
+          disabled={busy}
+          onClick={() => void handleSubmit()}
+        >
+          <Building2 size={16} />
+          {busy ? "Creating..." : "Create Business"}
+        </button>
       </div>
     </ModalShell>
   );

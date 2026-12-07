@@ -24,9 +24,11 @@ import {
   ChangeSessionModal,
   CommandSearchModal,
   ConfirmDialog,
+  CreateBusinessModal,
   FeedbackViewModal,
   MemberModal,
 } from "./components/Modals";
+import { PRESETS } from "./data/presets";
 import {
   BookingsView,
   DashboardView,
@@ -55,6 +57,7 @@ type ActiveModal =
   | { kind: "cancel"; reservation: Reservation }
   | { kind: "reset" }
   | { kind: "search" }
+  | { kind: "create-business" }
   | null;
 
 const nav: { name: Page; icon: typeof LayoutDashboard }[] = [
@@ -84,6 +87,8 @@ export function App() {
   const [modal, setModal] = useState<ActiveModal>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [bellOpen, setBellOpen] = useState(false);
+  const [presetMenuOpen, setPresetMenuOpen] = useState(false);
+  const [customBusinesses, setCustomBusinesses] = useState<BusinessConfig[]>(() => client.listCustomBusinesses());
   const [toast, setToast] = useState<{ message: string; tone: "success" | "error" } | null>(null);
 
   const notify = useCallback((message: string, tone: "success" | "error" = "success") => {
@@ -209,6 +214,7 @@ export function App() {
   const handleSaveConfig = async (nextConfig: BusinessConfig) => {
     const updated = await client.saveConfig(nextConfig);
     setSnapshot(updated);
+    setCustomBusinesses(client.listCustomBusinesses());
     setReportPeriod(1);
     notify("Configuration saved and applied");
   };
@@ -217,10 +223,44 @@ export function App() {
     try {
       const updated = await client.applyPreset(id);
       setSnapshot(updated);
+      setPresetMenuOpen(false);
       setReportPeriod(1);
       notify(`${updated.config.name} preset applied`);
     } catch (err) {
       notify(err instanceof Error ? err.message : "Could not switch preset", "error");
+    }
+  };
+
+  const handleCreateBusiness = async (cfg: BusinessConfig, seedDemo: boolean) => {
+    const updated = await client.createBusiness(cfg, seedDemo);
+    setSnapshot(updated);
+    setCustomBusinesses(client.listCustomBusinesses());
+    setModal(null);
+    setPresetMenuOpen(false);
+    setReportPeriod(1);
+    notify(`${updated.config.name} created and activated`);
+  };
+
+  const handleSwitchCustomBusiness = async (businessId: string) => {
+    try {
+      const updated = await client.switchCustomBusiness(businessId);
+      setSnapshot(updated);
+      setPresetMenuOpen(false);
+      setReportPeriod(1);
+      notify(`Switched to ${updated.config.name}`);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Could not switch business", "error");
+    }
+  };
+
+  const handleDeleteCustomBusiness = async (businessId: string) => {
+    try {
+      const updated = await client.deleteCustomBusiness(businessId);
+      setSnapshot(updated);
+      setCustomBusinesses(client.listCustomBusinesses());
+      notify("Custom business deleted");
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Could not delete business", "error");
     }
   };
 
@@ -285,25 +325,71 @@ export function App() {
 
         <div className="sidebar-bottom">
           <div className="preset-label">
-            <span>Business preset</span>
+            <span>Business workspace</span>
             <button type="button" onClick={() => setPage("Settings")}>
               Edit
             </button>
           </div>
-          <button
-            type="button"
-            className="preset-select"
-            onClick={() => void handleSwitchPreset(config.id === "studio" ? "tutoring" : "studio")}
-          >
-            <span className="mini-avatar">{config.shortName}</span>
-            <span>
-              <b>{config.name}</b>
-              <small>
-                {config.currency.trim()} · {config.capacity} seats
-              </small>
-            </span>
-            <ChevronDown size={16} />
-          </button>
+          <div className="preset-switch-wrap">
+            {presetMenuOpen && (
+              <div className="preset-popover" role="menu">
+                <p className="preset-pop-label">Presets</p>
+                {Object.values(PRESETS).map((p) => (
+                  <button
+                    type="button"
+                    key={p.id}
+                    className={config.id === p.id ? "preset-pop-item active" : "preset-pop-item"}
+                    onClick={() => void handleSwitchPreset(p.id as "studio" | "tutoring")}
+                  >
+                    <span className="mini-avatar">{p.shortName}</span>
+                    <span>{p.name}</span>
+                    {config.id === p.id && <Check size={14} />}
+                  </button>
+                ))}
+                {customBusinesses.length > 0 && (
+                  <>
+                    <p className="preset-pop-label">Your businesses</p>
+                    {customBusinesses.map((biz) => (
+                      <button
+                        type="button"
+                        key={biz.id}
+                        className={config.id === biz.id ? "preset-pop-item active" : "preset-pop-item"}
+                        onClick={() => void handleSwitchCustomBusiness(biz.id)}
+                      >
+                        <span className="mini-avatar">{biz.shortName}</span>
+                        <span>{biz.name}</span>
+                        {config.id === biz.id && <Check size={14} />}
+                      </button>
+                    ))}
+                  </>
+                )}
+                <button
+                  type="button"
+                  className="preset-pop-add"
+                  onClick={() => {
+                    setPresetMenuOpen(false);
+                    setModal({ kind: "create-business" });
+                  }}
+                >
+                  <Plus size={14} /> Add New Business
+                </button>
+              </div>
+            )}
+            <button
+              type="button"
+              className="preset-select"
+              onClick={() => setPresetMenuOpen((o) => !o)}
+            >
+              <span className="mini-avatar">{config.shortName}</span>
+              <span>
+                <b>{config.name}</b>
+                <small>
+                  {config.currency.trim()} · {config.capacity} seats
+                </small>
+              </span>
+              <ChevronDown size={16} />
+            </button>
+          </div>
           <div className="demo-badge">
             <Sparkles size={14} /> {client.modeLabel} <span>Live</span>
           </div>
@@ -419,8 +505,12 @@ export function App() {
           {page === "Settings" && (
             <SettingsView
               config={config}
+              customBusinesses={customBusinesses}
               onSaveConfig={handleSaveConfig}
               onSwitchPreset={handleSwitchPreset}
+              onSwitchCustomBusiness={handleSwitchCustomBusiness}
+              onDeleteCustomBusiness={handleDeleteCustomBusiness}
+              onOpenCreateBusiness={() => setModal({ kind: "create-business" })}
               onResetDemo={() => setModal({ kind: "reset" })}
             />
           )}
@@ -517,6 +607,13 @@ export function App() {
             setModal(null);
             setPage("Bookings");
           }}
+          onClose={() => setModal(null)}
+        />
+      )}
+
+      {modal?.kind === "create-business" && (
+        <CreateBusinessModal
+          onCreate={handleCreateBusiness}
           onClose={() => setModal(null)}
         />
       )}

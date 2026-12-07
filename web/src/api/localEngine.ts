@@ -22,9 +22,36 @@ export interface BookingApiClient {
   saveConfig(config: BusinessConfig): Promise<BookingSnapshot>;
   applyPreset(presetId: "studio" | "tutoring"): Promise<BookingSnapshot>;
   resetDemoData(): Promise<BookingSnapshot>;
+  listCustomBusinesses(): BusinessConfig[];
+  createBusiness(config: BusinessConfig, seedDemo: boolean): Promise<BookingSnapshot>;
+  switchCustomBusiness(businessId: string): Promise<BookingSnapshot>;
+  deleteCustomBusiness(businessId: string): Promise<BookingSnapshot>;
 }
 
 const STORAGE_KEY = "booking_engine_state_v1";
+export const CUSTOM_BUSINESSES_KEY = "booking_engine_custom_businesses_v1";
+const WORKSPACES_KEY = "booking_engine_workspaces_v1";
+
+export function readStoredCustomBusinesses(): BusinessConfig[] {
+  try {
+    const raw = window.localStorage.getItem(CUSTOM_BUSINESSES_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed as BusinessConfig[];
+    }
+  } catch {
+    // Ignore restricted storage errors
+  }
+  return [];
+}
+
+export function writeStoredCustomBusinesses(items: BusinessConfig[]): void {
+  try {
+    window.localStorage.setItem(CUSTOM_BUSINESSES_KEY, JSON.stringify(items));
+  } catch {
+    // Ignore storage quota issues
+  }
+}
 
 function cloneSnapshot(s: BookingSnapshot): BookingSnapshot {
   return {
@@ -189,9 +216,23 @@ export class LocalBookingClient implements BookingApiClient {
     this.state = next;
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      const mapRaw = window.localStorage.getItem(WORKSPACES_KEY);
+      const workspaces: Record<string, BookingSnapshot> = mapRaw ? JSON.parse(mapRaw) : {};
+      workspaces[next.config.id] = next;
+      window.localStorage.setItem(WORKSPACES_KEY, JSON.stringify(workspaces));
     } catch {
       // Ignore storage quota issues in restricted browser modes
     }
+  }
+
+  private readWorkspaceMap(): Record<string, BookingSnapshot> {
+    try {
+      const raw = window.localStorage.getItem(WORKSPACES_KEY);
+      if (raw) return JSON.parse(raw) as Record<string, BookingSnapshot>;
+    } catch {
+      // Ignore
+    }
+    return {};
   }
 
   private nextMemberId(members: Member[]): string {
@@ -389,6 +430,14 @@ export class LocalBookingClient implements BookingApiClient {
     }
 
     this.persist(next);
+    if (normalized.id.startsWith("biz-")) {
+      const list = readStoredCustomBusinesses();
+      const idx = list.findIndex((b) => b.id === normalized.id);
+      if (idx >= 0) {
+        list[idx] = normalized;
+        writeStoredCustomBusinesses(list);
+      }
+    }
     return cloneSnapshot(next);
   }
 
@@ -399,9 +448,122 @@ export class LocalBookingClient implements BookingApiClient {
   }
 
   async resetDemoData(): Promise<BookingSnapshot> {
-    const targetPreset = this.state.config.id === "tutoring" ? "tutoring" : "studio";
+    const activeId = this.state.config.id;
+    if (activeId.startsWith("biz-")) {
+      const biz = readStoredCustomBusinesses().find((b) => b.id === activeId) ?? this.state.config;
+      const cleanSnap: BookingSnapshot = {
+        config: {
+          ...biz,
+          days: [...biz.days],
+          slots: [...biz.slots],
+          offerings: biz.offerings.map((o) => ({ ...o })),
+        },
+        members: [],
+        sessions: generateSchedule(biz),
+        reservations: [],
+      };
+      this.persist(cleanSnap);
+      return cloneSnapshot(cleanSnap);
+    }
+    const targetPreset = activeId === "tutoring" ? "tutoring" : "studio";
     const fresh = seedPresetSnapshot(targetPreset);
     this.persist(fresh);
     return cloneSnapshot(fresh);
+  }
+
+  listCustomBusinesses(): BusinessConfig[] {
+    return readStoredCustomBusinesses();
+  }
+
+  async createBusiness(configRaw: BusinessConfig, seedDemo: boolean): Promise<BookingSnapshot> {
+    const normalized: BusinessConfig = {
+      ...configRaw,
+      id: `biz-${Date.now()}`,
+      name: configRaw.name.trim(),
+      shortName: computeShortName(configRaw.name),
+      days: configRaw.days.map((d) => d.trim()).filter(Boolean),
+      slots: configRaw.slots.map((s) => s.trim()).filter(Boolean),
+      offerings: configRaw.offerings.map((o) => ({
+        ...o,
+        code: o.code.trim().toUpperCase(),
+        name: o.name.trim(),
+      })),
+    };
+    validateConfig(normalized);
+
+    const existingList = readStoredCustomBusinesses();
+    writeStoredCustomBusinesses([...existingList, normalized]);
+
+    const sessions = generateSchedule(normalized);
+    const members: Member[] = [];
+    const reservations: Reservation[] = [];
+
+    if (seedDemo) {
+      const sampleNames = [
+        ["Maya Chen", "maya.chen@example.com", "+1 416 555 0192"],
+        ["Noah Williams", "noah.w@example.com", "+1 647 555 0144"],
+        ["Amelia Hart", "amelia.h@example.com", "+1 905 555 0121"],
+        ["Leo Park", "leo.park@example.com", "+1 416 555 0177"],
+        ["Sofia Reyes", "sofia.r@example.com", "+1 647 555 0163"],
+        ["Ethan Bell", "ethan.b@example.com", "+1 905 555 0108"],
+      ];
+      sampleNames.forEach(([name, email, phone], idx) => {
+        members.push({ id: `M-${String(idx + 1).padStart(2, "0")}`, name, email, phone });
+      });
+      for (let i = 0; i < Math.min(4, sessions.length); i++) {
+        const sess = sessions[i];
+        const mem = members[i % members.length];
+        if (sess.booked < sess.capacity) {
+          sess.booked += 1;
+          reservations.push({
+            id: `R-${1000 + i}`,
+            memberId: mem.id,
+            sessionId: sess.id,
+            status: i < 2 ? "COMPLETED" : "ACTIVE",
+            rating: i < 2 ? 5 : undefined,
+            review: i < 2 ? `Great ${normalized.offerings[0]?.name ?? "session"} experience!` : undefined,
+          });
+        }
+      }
+    }
+
+    const snap: BookingSnapshot = { config: normalized, members, sessions, reservations };
+    this.persist(snap);
+    return cloneSnapshot(snap);
+  }
+
+  async switchCustomBusiness(businessId: string): Promise<BookingSnapshot> {
+    const biz = readStoredCustomBusinesses().find((b) => b.id === businessId);
+    if (!biz) throw new Error("Saved business not found.");
+    const saved = this.readWorkspaceMap()[businessId];
+    const snap: BookingSnapshot = saved ?? {
+      config: {
+        ...biz,
+        days: [...biz.days],
+        slots: [...biz.slots],
+        offerings: biz.offerings.map((o) => ({ ...o })),
+      },
+      members: [],
+      sessions: generateSchedule(biz),
+      reservations: [],
+    };
+    this.persist(snap);
+    return cloneSnapshot(snap);
+  }
+
+  async deleteCustomBusiness(businessId: string): Promise<BookingSnapshot> {
+    const nextList = readStoredCustomBusinesses().filter((b) => b.id !== businessId);
+    writeStoredCustomBusinesses(nextList);
+    try {
+      const workspaces = this.readWorkspaceMap();
+      delete workspaces[businessId];
+      window.localStorage.setItem(WORKSPACES_KEY, JSON.stringify(workspaces));
+    } catch {
+      // Ignore
+    }
+    if (this.state.config.id === businessId) {
+      return this.applyPreset("studio");
+    }
+    return cloneSnapshot(this.state);
   }
 }

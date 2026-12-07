@@ -164,3 +164,26 @@ main { margin-left:220px; width:calc(100% - 220px); }
 .quick-result-row:hover{border-color:#cfd9d6;background:#f0f6f6}
 .quick-result-row>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .quick-result-row small{color:var(--muted);font-size:9px}
+
+/* Custom business creation & workspace switcher */
+.preset-switch-wrap{position:relative}
+.preset-popover{position:absolute;left:0;right:0;bottom:calc(100% + 8px);background:white;border:1px solid var(--line);border-radius:12px;padding:8px;box-shadow:0 16px 38px #0f242724;z-index:45;display:flex;flex-direction:column;gap:4px;max-height:290px;overflow-y:auto}
+.preset-pop-label{font:700 8px "DM Sans";text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:6px 6px 2px}
+.preset-pop-item{border:0;background:transparent;width:100%;display:flex;align-items:center;gap:8px;padding:6px;border-radius:8px;text-align:left;font-size:11px;font-weight:600;color:var(--ink)}
+.preset-pop-item:hover{background:#f1f6f6}
+.preset-pop-item.active{background:#e7f3f4;color:#0b5d64}
+.preset-pop-item>span:nth-child(2){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.preset-pop-add{margin-top:4px;border:1px dashed #9fc5c9;background:#f4fbfb;color:#0c6d75;border-radius:8px;padding:8px;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:6px}
+.preset-pop-add:hover{background:#e6f6f7}
+.preset-card{cursor:pointer;text-align:left}
+.preset-card.add-business-card{border:1.5px dashed #99bec2;background:#f7fcfc;box-shadow:none}
+.preset-card.add-business-card:hover{border-color:var(--teal);background:#edf8f9}
+.preset-card.add-business-card .preset-card-icon{background:#dcf1f3;color:#087f89}
+.custom-pill{display:inline-block;margin-left:6px;padding:2px 6px;border-radius:99px;background:#e4f3f4;color:#0b6e76;font-size:9px;font-weight:700;vertical-align:middle}
+.preset-delete-btn{border:0;background:#fdeceb;color:#c23c32;width:28px;height:28px;border-radius:7px;display:grid;place-items:center;margin-left:auto}
+.preset-delete-btn:hover{background:#fbd6d3}
+.create-biz-offerings{display:flex;flex-direction:column;gap:8px;margin-top:6px}
+.create-biz-offering-row{display:grid;grid-template-columns:6px 76px 1fr 78px 34px;gap:8px;align-items:center}
+.create-biz-offering-row i{height:28px;border-radius:4px}
+.checkbox-row{display:flex!important;align-items:center;gap:9px;margin-top:14px;font-size:11px!important;font-weight:600!important;color:var(--ink)!important;cursor:pointer}
+.checkbox-row input{width:16px!important;height:16px!important;accent-color:var(--teal)}

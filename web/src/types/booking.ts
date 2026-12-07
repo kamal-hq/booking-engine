@@ -1,4 +1,4 @@
-export type PresetId = "studio" | "tutoring" | "custom";
+export type PresetId = "studio" | "tutoring" | "custom" | (string & {});
 export type ReservationStatus = "ACTIVE" | "COMPLETED" | "CANCELLED";
 
 export interface Offering {
