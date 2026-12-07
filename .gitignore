@@ -1,0 +1,9 @@
+out/
+dist/
+data/
+web/node_modules/
+web/dist/
+web/.env
+*.class
+*.log
+.DS_Store
