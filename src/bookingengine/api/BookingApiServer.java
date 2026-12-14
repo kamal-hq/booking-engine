@@ -27,6 +27,9 @@ import java.util.concurrent.Executors;
  * Zero-dependency REST API and static asset server built on JDK HttpServer.
  */
 public class BookingApiServer {
+    private static final int MAX_BODY_BYTES = 1_048_576;
+    private static final Path CONFIG_DIR = Path.of("config").toAbsolutePath().normalize();
+
     private final BookingManager manager;
     private final Path statePath;
     private final Path staticDir;
@@ -64,6 +67,7 @@ public class BookingApiServer {
 
     private void handleRequest(HttpExchange exchange) throws IOException {
         try {
+            addSecurityHeaders(exchange.getResponseHeaders());
             addCorsHeaders(exchange.getResponseHeaders());
             String method = exchange.getRequestMethod().toUpperCase(Locale.ROOT);
             if ("OPTIONS".equals(method)) {
@@ -84,7 +88,7 @@ public class BookingApiServer {
         } catch (IllegalArgumentException e) {
             sendJson(exchange, 400, Map.of("error", e.getMessage()));
         } catch (Exception e) {
-            sendJson(exchange, 500, Map.of("error", e.getMessage() == null ? "Internal server error" : e.getMessage()));
+            sendJson(exchange, 500, Map.of("error", "Internal server error"));
         } finally {
             exchange.close();
         }
@@ -270,7 +274,13 @@ public class BookingApiServer {
 
     private BookingConfig loadPreset(String name) throws IOException {
         String key = name.trim().toLowerCase(Locale.ROOT);
-        Path cfgFile = Path.of("config", key + ".properties");
+        if (!key.matches("^[a-z0-9_-]+$")) {
+            throw new IllegalArgumentException("Invalid preset identifier.");
+        }
+        Path cfgFile = CONFIG_DIR.resolve(key + ".properties").normalize();
+        if (!cfgFile.startsWith(CONFIG_DIR)) {
+            throw new IllegalArgumentException("Invalid preset path.");
+        }
         if (Files.isRegularFile(cfgFile)) {
             return BookingConfig.load(cfgFile);
         }
@@ -460,7 +470,11 @@ public class BookingApiServer {
 
     private static Map<String, Object> readJsonObject(HttpExchange exchange) throws IOException {
         try (InputStream in = exchange.getRequestBody()) {
-            String raw = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+            byte[] bytes = in.readNBytes(MAX_BODY_BYTES + 1);
+            if (bytes.length > MAX_BODY_BYTES) {
+                throw new IllegalArgumentException("Request body too large.");
+            }
+            String raw = new String(bytes, StandardCharsets.UTF_8);
             if (raw.isBlank()) return Map.of();
             return JsonCodec.parseObject(raw);
         }
@@ -493,8 +507,17 @@ public class BookingApiServer {
         return map;
     }
 
+    private static void addSecurityHeaders(Headers headers) {
+        headers.set("X-Content-Type-Options", "nosniff");
+        headers.set("X-Frame-Options", "DENY");
+        headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+        headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+    }
+
     private static void addCorsHeaders(Headers headers) {
-        headers.set("Access-Control-Allow-Origin", "*");
+        String allowedOrigin = System.getenv("BOOKING_CORS_ORIGIN");
+        String origin = (allowedOrigin == null || allowedOrigin.isBlank()) ? "*" : allowedOrigin.trim();
+        headers.set("Access-Control-Allow-Origin", origin);
         headers.set("Access-Control-Allow-Methods", "GET,POST,PUT,PATCH,DELETE,OPTIONS");
         headers.set("Access-Control-Allow-Headers", "Content-Type");
     }
