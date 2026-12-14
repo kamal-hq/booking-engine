@@ -14,9 +14,7 @@ A config-driven Java 17 booking and scheduling engine paired with a modern React
 
 - [architecture.md](architecture.md) — Java + React dual-mode architecture, package breakdown, and REST API endpoints
 - [design.md](design.md) — Domain invariants, JSON persistence, and dual-mode adapter design
-- [rule.md](rule.md) — Engineering, de-identification, and verification rules
-- [phase_talk.md](phase_talk.md) — Phase history and roadmap
-- [memory.md](memory.md) — Verified baseline and quick commands
+- [SECURITY_AUDIT.md](SECURITY_AUDIT.md) — Application security and compliance audit report
 
 ## Local Development
 

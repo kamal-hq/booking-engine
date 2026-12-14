@@ -15,7 +15,7 @@
 1. **Deploy with `web/vercel.json`:** Fixed the Vercel `cd web && npm install` Root Directory mismatch so deployments build cleanly whether Vercel Root Directory is `web` or `.`.
 2. **Apply Security Headers:** Added `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, `Strict-Transport-Security`, and strict `Content-Security-Policy` in `web/vercel.json`, `vercel.json`, and `BookingApiServer.java`.
 3. **Restrict CORS & Add Auth if Self-Hosting Java API Publicly:** Set `BOOKING_CORS_ORIGIN` and place a reverse proxy with authentication in front of port `8080` before exposing `booking-engine.jar` on the public internet.
-4. **Update `[CONTACT_EMAIL]` Placeholder:** Replace `[CONTACT_EMAIL]` in `web/src/components/LegalModal.tsx` with your preferred contact email before sharing publicly.
+4. **Contact Email Configured:** Privacy Policy & Terms of Service modal displays `muhammad.kamal.hq@gmail.com`.
 5. **Merge & Deploy on Vercel:** Merge `security-compliance-audit` -> `main` and redeploy.
 
 ---
@@ -63,9 +63,8 @@
 ---
 
 ## 5. Manual Actions Required
-1. Replace `[CONTACT_EMAIL]` in `web/src/components/LegalModal.tsx` with your contact email (lines 58 & 79).
-2. If you ever host the Java API publicly (outside localhost demo mode): set environment variable `BOOKING_CORS_ORIGIN=https://<your-vercel-domain>` and place it behind HTTPS + authentication.
-3. Merge `security-compliance-audit` into `main`, push to GitHub, and redeploy on Vercel.
+1. If you ever host the Java API publicly (outside localhost demo mode): set environment variable `BOOKING_CORS_ORIGIN=https://<your-vercel-domain>` and place it behind HTTPS + authentication.
+2. Redeploy on Vercel (`Root Directory = web`, `Framework = Vite`).
 
 ---
 

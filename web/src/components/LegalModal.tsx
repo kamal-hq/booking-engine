@@ -72,7 +72,7 @@ export function LegalModal({
           <h4>3. Retention, Children &amp; Deletion</h4>
           <p>
             Browser data persists only until cleared below or via browser settings. This tool is not directed at children
-            under 13. For privacy questions or removal inquiries, contact <code>[CONTACT_EMAIL]</code>.
+            under 13. For privacy questions or removal inquiries, contact <code>muhammad.kamal.hq@gmail.com</code>.
           </p>
           <div className="legal-actions">
             <button type="button" className="btn-danger-outline" onClick={handleClear}>
@@ -97,7 +97,7 @@ export function LegalModal({
           </p>
           <h4>3. Attribution &amp; Contact</h4>
           <p>
-            Built with React, TypeScript, Lucide icons, and Java 17. Contact: <code>[CONTACT_EMAIL]</code>.
+            Built with React, TypeScript, Lucide icons, and Java 17. Contact: <code>muhammad.kamal.hq@gmail.com</code>.
           </p>
         </div>
       )}
