@@ -28,6 +28,7 @@ import {
   FeedbackViewModal,
   MemberModal,
 } from "./components/Modals";
+import { LegalModal, type LegalTab } from "./components/LegalModal";
 import { PRESETS } from "./data/presets";
 import {
   BookingsView,
@@ -58,6 +59,7 @@ type ActiveModal =
   | { kind: "reset" }
   | { kind: "search" }
   | { kind: "create-business" }
+  | { kind: "legal"; tab: LegalTab }
   | null;
 
 const nav: { name: Page; icon: typeof LayoutDashboard }[] = [
@@ -393,6 +395,15 @@ export function App() {
           <div className="demo-badge">
             <Sparkles size={14} /> {client.modeLabel} <span>Live</span>
           </div>
+          <div className="legal-footer-links">
+            <button type="button" onClick={() => setModal({ kind: "legal", tab: "privacy" })}>
+              Privacy
+            </button>
+            <span>·</span>
+            <button type="button" onClick={() => setModal({ kind: "legal", tab: "terms" })}>
+              Terms
+            </button>
+          </div>
         </div>
       </aside>
 
@@ -614,6 +625,18 @@ export function App() {
       {modal?.kind === "create-business" && (
         <CreateBusinessModal
           onCreate={handleCreateBusiness}
+          onClose={() => setModal(null)}
+        />
+      )}
+
+      {modal?.kind === "legal" && (
+        <LegalModal
+          tab={modal.tab}
+          onSwitchTab={(next) => setModal({ kind: "legal", tab: next })}
+          onClearLocalData={() => {
+            setCustomBusinesses([]);
+            void handleResetDemo();
+          }}
           onClose={() => setModal(null)}
         />
       )}
